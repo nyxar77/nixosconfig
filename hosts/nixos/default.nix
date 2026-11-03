@@ -10,6 +10,7 @@
     ./hardware-configuration.nix
     ./memory.nix
     ./network.nix
+    ./roblox-container.nix
     ./secrets.nix
     ./web.nix
     ../../modules/profiles/workstation.nix
@@ -33,7 +34,7 @@
       steam.enable = true;
       syncthing.enable = true;
       web.enable = false;
-      virtualization.host = false;
+      virtualization.host = true;
     };
   };
 
@@ -55,7 +56,13 @@
         ];
       }
     ];
-    settings.builders-use-substitutes = true;
+    settings = {
+      builders-use-substitutes = true;
+      extra-substituters = [ "https://nyxar77-neovim-cache.cachix.org" ];
+      extra-trusted-public-keys = [
+        "nyxar77-neovim-cache.cachix.org-1:1sxj9ehb2mc8vzxk36ujudjb6rhmp2ignbyanlxi/ks="
+      ];
+    };
   };
 
   programs.ssh.knownHosts.${hostNames.server} = {

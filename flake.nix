@@ -110,7 +110,12 @@
             );
 
           pkgs = mkPkgs hostSystem;
-          unstablePkgs = import inputs.unstable { system = hostSystem; };
+          unstablePkgs = import inputs.unstable {
+            system = hostSystem;
+            config = {
+              allowUnfree = true;
+            };
+          };
         in
         {
           nixosConfigurations = {

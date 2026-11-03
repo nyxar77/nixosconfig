@@ -1,6 +1,7 @@
 {
   config,
   hostNames,
+  lib,
   pkgs,
   ...
 }:
@@ -15,10 +16,7 @@ in
     upstreamDefaults = false;
     settings = {
       listen_addresses = [ "127.0.0.1:53" ];
-      server_names = [
-        "cloudflare-family"
-        "quad9-filtered"
-      ];
+      server_names = [ "cloudflare-family" ];
 
       ipv4_servers = true;
       ipv6_servers = false;
@@ -35,8 +33,7 @@ in
       cache_size = 4096;
 
       static = {
-        cloudflare-family.stamp = "sdns://AgMAAAAAAAAABzEuMC4wLjMABzEuMC4wLjMKL2Rucy1xdWVyeQ";
-        quad9-filtered.stamp = "sdns://AgMAAAAAAAAABzkuOS45LjkgsBkgdEu7dsmrBT4B4Ht-BQ5HPSD3n3vqQ1-v5DydJC8SZG5zOS5xdWFkOS5uZXQ6NDQzCi9kbnMtcXVlcnk";
+        cloudflare-family.stamp = "sdns://AgMAAAAAAAAABzEuMS4xLjMABzEuMS4xLjMKL2Rucy1xdWVyeQ";
       };
     };
   };
@@ -113,6 +110,8 @@ in
 
     firewall = {
       enable = true;
+      # trustedInterfaces = [ "virbr0" ];
+
       interfaces.ap0 = {
         allowedTCPPorts = [ 53 ];
         allowedUDPPorts = [
@@ -139,9 +138,13 @@ in
 
   systemd.services.wifi-ap-interface = {
     description = "Create the virtual Wi-Fi hotspot interface";
-    wantedBy = [ "multi-user.target" ];
-    requiredBy = [ "NetworkManager.service" ];
-    before = [ "NetworkManager.service" ];
+    partOf = [ "hostapd.service" ];
+    unitConfig.StopWhenUnneeded = true;
+    before = [
+      "network-addresses-ap0.service"
+      "dnsmasq.service"
+      "hostapd.service"
+    ];
     requires = [ "sys-subsystem-net-devices-wlan0.device" ];
     after = [ "sys-subsystem-net-devices-wlan0.device" ];
     path = [
@@ -164,8 +167,39 @@ in
     };
   };
 
+  # NetworkManager uses iwd as its Wi-Fi backend. Declaring the relationship
+  # here also ensures NetworkManager is restarted when migrating away from the
+  # old boot-time AP dependency.
+  systemd.services.NetworkManager = {
+    wants = [ "iwd.service" ];
+    after = [ "iwd.service" ];
+  };
+
+  # Keep the hotspot off at boot. Starting hostapd brings up the complete
+  # wlan0 -> ap0 sharing stack; stopping it removes ap0 again.
+  systemd.services.hostapd = {
+    wantedBy = lib.mkForce [ ];
+    requires = [
+      "wifi-ap-interface.service"
+      "dnsmasq.service"
+    ];
+    after = [
+      "wifi-ap-interface.service"
+      "dnsmasq.service"
+    ];
+  };
+
   systemd.services.dnsmasq = {
-    requires = [ "network-addresses-ap0.service" ];
-    after = [ "network-addresses-ap0.service" ];
+    wantedBy = lib.mkForce [ ];
+    partOf = [ "hostapd.service" ];
+    unitConfig.StopWhenUnneeded = true;
+    requires = [
+      "wifi-ap-interface.service"
+      "network-addresses-ap0.service"
+    ];
+    after = [
+      "wifi-ap-interface.service"
+      "network-addresses-ap0.service"
+    ];
   };
 }

@@ -14,9 +14,8 @@
       extraGroups = [
         "networkmanager"
         "wheel"
-        "libvirt"
-        "adbusers"
-        "plugdev"
+        "libvirtd"
+        "kvm"
       ];
     };
     # guest
