@@ -11,6 +11,7 @@
     ./memory.nix
     ./network.nix
     ./roblox-container.nix
+    ./mocktail-container.nix
     ./secrets.nix
     ./web.nix
     ../../modules/profiles/workstation.nix

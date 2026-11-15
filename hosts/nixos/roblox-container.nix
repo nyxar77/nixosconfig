@@ -101,13 +101,29 @@ in
       # One privileged session keeps cleanup working after sudo's cache expires.
       sudo ${pkgs.writeShellScript "${containerName}-session" ''
         set -euo pipefail
-        trap '${pkgs.nixos-container}/bin/nixos-container stop ${containerName}' EXIT
+        trap 'echo "[sober] Stopping container..."; ${pkgs.nixos-container}/bin/nixos-container stop ${containerName}' EXIT
+        echo "[sober] Starting container ${containerName}..."
         ${pkgs.nixos-container}/bin/nixos-container start ${containerName}
-        # Wait for downloads, permissions and desktop mounts, including on first boot.
+        echo "[sober] Setting up container mounts..."
         ${pkgs.systemd}/bin/systemctl --machine=${containerName} start \
-          sober-userns-proc.service sober-desktop-sockets.service sober-flatpak-permissions.service
-        ${pkgs.systemd}/bin/machinectl shell ${user}@${containerName} \
-          /bin/sh -lc 'export WAYLAND_DISPLAY=${waylandDisplay} PULSE_SERVER=unix:${runPath}/pulse/native; exec dbus-run-session -- flatpak run ${app}'
+          sober-userns-proc.service sober-desktop-sockets.service
+        if ! ${pkgs.nixos-container}/bin/nixos-container run ${containerName} -- flatpak info --system ${app} >/dev/null 2>&1; then
+          echo "[sober] First-time setup: installing ${app} from Flathub..."
+          ${pkgs.nixos-container}/bin/nixos-container run ${containerName} -- \
+            flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          ${pkgs.nixos-container}/bin/nixos-container run ${containerName} -- \
+            flatpak install --system --assumeyes flathub ${app}
+        fi
+        if ! ${pkgs.nixos-container}/bin/nixos-container run ${containerName} -- flatpak info --system org.freedesktop.Platform.VulkanLayer.MangoHud//26.08 >/dev/null 2>&1; then
+          echo "[sober] Installing MangoHud VulkanLayer (26.08) from Flathub..."
+          ${pkgs.nixos-container}/bin/nixos-container run ${containerName} -- \
+            flatpak install --system --assumeyes flathub org.freedesktop.Platform.VulkanLayer.MangoHud//26.08
+        fi
+        echo "[sober] Applying Flatpak permissions..."
+        ${pkgs.systemd}/bin/systemctl --machine=${containerName} start sober-flatpak-permissions.service
+          echo "[sober] Launching ${app}..."
+          ${pkgs.systemd}/bin/machinectl shell ${user}@${containerName} \
+            /bin/sh -lc 'export WAYLAND_DISPLAY=${waylandDisplay} PULSE_SERVER=unix:${runPath}/pulse/native MANGOHUD=1 MANGOHUD_CONFIG="read_cfg,output_folder=/home/nyxar/.var/app/${app}/data,log_duration=30,autostart_log=0,toggle_logging=Shift_L+F2"; exec dbus-run-session -- flatpak run ${app}'
       ''}
     '')
   ];
@@ -129,6 +145,10 @@ in
       "${homePath}/.var/app/${app}" = {
         hostPath = dataDir;
         isReadOnly = false;
+      };
+      "/run/host-mangohud" = {
+        hostPath = "${homePath}/.config/MangoHud";
+        isReadOnly = true;
       };
       "/run/host-wayland" = {
         hostPath = "${runPath}/${waylandDisplay}";
@@ -209,7 +229,14 @@ in
         ];
         script = ''
           install -d -m 700 -o ${user} -g ${group} \
-            ${runPath}/pulse ${runPath}/app ${runPath}/app/com.discordapp.Discord
+            ${runPath}/pulse ${runPath}/app ${runPath}/app/com.discordapp.Discord \
+            ${homePath}/.config/MangoHud ${homePath}/.var/app/${app}/config/MangoHud
+          if [[ -f /run/host-mangohud/MangoHud.conf ]]; then
+            cp -fL /run/host-mangohud/MangoHud.conf ${homePath}/.config/MangoHud/MangoHud.conf
+            cp -fL /run/host-mangohud/MangoHud.conf ${homePath}/.var/app/${app}/config/MangoHud/MangoHud.conf
+            chown ${user}:${group} ${homePath}/.config/MangoHud/MangoHud.conf ${homePath}/.var/app/${app}/config/MangoHud/MangoHud.conf
+            chmod 0644 ${homePath}/.config/MangoHud/MangoHud.conf ${homePath}/.var/app/${app}/config/MangoHud/MangoHud.conf
+          fi
           touch ${runPath}/${waylandDisplay} ${runPath}/pulse/native
           mount --bind /run/host-wayland ${runPath}/${waylandDisplay}
           mount --bind /run/host-pulse ${runPath}/pulse/native
@@ -228,48 +255,22 @@ in
         };
       };
 
-      # Flatpak apps are fetched at container startup, not during the Nix
-      # build. The system installation survives container restarts and rebuilds.
-      systemd.services.sober-install = {
-        description = "Install Sober from Flathub";
-        wantedBy = [ "multi-user.target" ];
-        wants = [ "network-online.target" ];
-        after = [
-          "network-online.target"
-          "systemd-resolved.service"
-        ];
-        path = [ pkgs.flatpak ];
-        script = ''
-          if ! flatpak info --system ${app} >/dev/null 2>&1; then
-            flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-            flatpak install --system --noninteractive --assumeyes flathub ${app}
-          fi
-        '';
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          Restart = "on-failure";
-          RestartSec = "1min";
-          TimeoutStartSec = "20min";
-        };
-      };
-
       # Sober checks this Flatpak permission when its saved controller setting
       # is enabled. Host input access is still gated by enableControllers in the
       # outer container's bind mounts and device allowlist above.
       systemd.services.sober-flatpak-permissions = {
         description = "Apply Sober device and Discord permissions";
-        wantedBy = [ "multi-user.target" ];
-        requires = [ "sober-install.service" ];
-        after = [ "sober-install.service" ];
         path = [ pkgs.flatpak ];
         script = ''
           flatpak override --user \
             --nodevice=all --device=dri --device=input \
             --nosocket=x11 --nosocket=fallback-x11 \
             --nosocket=session-bus --nosocket=system-bus \
+            --filesystem=xdg-config/MangoHud:ro \
             --filesystem=xdg-run/app/com.discordapp.Discord:create \
             --filesystem=xdg-run/discord-ipc-0 \
+            --env=MANGOHUD=1 \
+            --env=MANGOHUD_CONFIG="read_cfg,output_folder=/home/${user}/.var/app/${app}/data,log_duration=30,autostart_log=0,toggle_logging=Shift_L+F2" \
             ${app}
         '';
         serviceConfig = {
