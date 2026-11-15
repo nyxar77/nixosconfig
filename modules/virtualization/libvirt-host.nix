@@ -17,6 +17,6 @@ lib.mkIf config.nyx.services.virtualization.host {
       swtpm.enable = true;
     };
   };
-
+  virtualisation.vmware.host.enable = true;
   programs.virt-manager.enable = true;
 }

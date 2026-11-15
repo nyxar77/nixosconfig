@@ -1,4 +1,4 @@
-{lib, ...}: {
+{ lib, ... }: {
   services.pulseaudio.enable = lib.mkForce false;
   security.rtkit.enable = true;
 
@@ -10,4 +10,5 @@
     pulse.enable = true;
     wireplumber.enable = true;
   };
+  programs.dconf.enable = true;
 }
