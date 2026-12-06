@@ -2,8 +2,12 @@ set -euo pipefail
 
 config=/etc/nyx-config
 temporary_config=
+auto_mounted_usb=
 
 cleanup() {
+  if [[ -n "${auto_mounted_usb:-}" ]] && mountpoint -q /mnt/usb; then
+    umount /mnt/usb 2>/dev/null || true
+  fi
   if [[ "$temporary_config" == /run/nyx-config.* && -d "$temporary_config" ]]; then
     rm -rf -- "$temporary_config"
   fi
@@ -73,6 +77,15 @@ if [[ -n "$boot_source" ]]; then
 fi
 
 default_keys_dir=/mnt/usb/keys
+auto_mounted_usb=
+if [[ ! -d "$default_keys_dir" && -b /dev/disk/by-label/NYXKEYS ]]; then
+  mkdir -p /mnt/usb
+  if ! mountpoint -q /mnt/usb && mount -o ro /dev/disk/by-label/NYXKEYS /mnt/usb; then
+    auto_mounted_usb=1
+    printf 'Auto-mounted NYXKEYS USB partition at /mnt/usb.\n\n'
+  fi
+fi
+
 read -r -p "Backup keys directory path (press Enter for $default_keys_dir): " keys_dir
 keys_dir="${keys_dir:-$default_keys_dir}"
 keys_dir="${keys_dir%/}"

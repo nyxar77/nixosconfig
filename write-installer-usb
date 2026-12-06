@@ -36,4 +36,49 @@ read -r -p 'Continue? [y/N] ' confirmation
 
 dd if="$image" of="$target" bs=4M status=progress conv=fsync
 sync
+
+iso_bytes="$(stat -Lc '%s' -- "$image")"
+disk_bytes="$(lsblk -bdn -o SIZE -- "$target")"
+# Align partition 3 to the next 1 MiB (2048 x 512-byte sectors) boundary after the ISO
+start_mib=$(( (iso_bytes + 1048575) / 1048576 + 1 ))
+start_sector=$(( start_mib * 2048 ))
+free_bytes=$(( disk_bytes - start_mib * 1048576 ))
+
+if (( free_bytes >= 67108864 )); then
+  printf '\nCreating NYXKEYS partition in remaining USB space (%d MiB)...\n' "$(( free_bytes / 1048576 ))"
+  printf 'start=%d, type=83\n' "$start_sector" | sfdisk --append --force --no-reread -- "$target"
+  partx -u -- "$target" 2>/dev/null || blockdev --rereadpt -- "$target" 2>/dev/null || true
+  udevadm settle
+
+  keys_part="${target}-part3"
+  for _ in {1..10}; do
+    [[ -b "$keys_part" ]] && break
+    sleep 0.5
+  done
+  [[ -b "$keys_part" ]] || die "partition $keys_part did not appear"
+
+  mkfs.ext4 -F -L NYXKEYS -- "$keys_part"
+  udevadm settle
+
+  invoking_user="${SUDO_USER:-nyxar}"
+  invoking_home="$(getent passwd "$invoking_user" | cut -d: -f6)"
+  source_keys="$invoking_home/Documents/keys"
+
+  if [[ -d "$source_keys" ]]; then
+    mnt_tmp="$(mktemp -d /run/nyxkeys-mnt.XXXXXX)"
+    trap 'umount "$mnt_tmp" 2>/dev/null || true; rmdir "$mnt_tmp" 2>/dev/null || true' EXIT
+    mount -- "$keys_part" "$mnt_tmp"
+    install -dm700 "$mnt_tmp/keys"
+    cp -a -- "$source_keys"/. "$mnt_tmp/keys"/
+    chmod -R go-rwx "$mnt_tmp/keys"
+    sync
+    umount "$mnt_tmp"
+    rmdir "$mnt_tmp"
+    trap - EXIT
+    printf 'Copied %s onto NYXKEYS partition (/keys).\n' "$source_keys"
+  else
+    printf 'NYXKEYS partition created at %s (copy your keys folder onto it before installing).\n' "$keys_part"
+  fi
+fi
+
 printf '\nUSB written successfully.\n'
