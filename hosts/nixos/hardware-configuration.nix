@@ -17,48 +17,12 @@
     "rtsx_pci_sdmmc"
   ];
   boot.kernelModules = ["kvm-amd"];
-  #NOTE: hibernation
   boot = {
     kernelParams = [
-      # "resume_offset=9865216"
       "amd_pstate=active"
       "kvm"
     ];
-    # resumeDevice = "/dev/disk/by-uuid/21e56820-9732-4c89-8b22-2226eef95215";
   };
-
-  fileSystems."/" = {
-    device = "/dev/disk/by-uuid/e91aaccd-53e1-4c51-bdd3-e9fb58bf42d2";
-    fsType = "ext4";
-  };
-
-  fileSystems."/boot" = {
-    device = "/dev/disk/by-uuid/CE69-0014";
-    fsType = "vfat";
-    options = [
-      "fmask=0022"
-      "dmask=0022"
-    ];
-  };
-
-  fileSystems."/home" = {
-    device = "/dev/disk/by-uuid/21e56820-9732-4c89-8b22-2226eef95215";
-    fsType = "ext4";
-  };
-
-  fileSystems."/nix" = {
-    device = "/dev/disk/by-uuid/6b4cf5b2-e174-439f-a391-746ecd8d90a2";
-    fsType = "ext4";
-  };
-
-  swapDevices = [
-    /*
-       {
-      device = "/home/swapfile";
-      size = 16 * 1024; # 16GB
-    }
-    */
-  ];
 
   # Enables DHCP on each ethernet and wireless interface. In case of scripted networking
   # (the default) this is the recommended approach. When using systemd-networkd it's

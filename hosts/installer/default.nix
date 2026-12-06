@@ -20,6 +20,27 @@ let
     ];
     text = builtins.readFile ./install-serverless.sh;
   };
+
+  installNixos = pkgs.writeShellApplication {
+    name = "install-nixos";
+    runtimeInputs = [
+      inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
+      pkgs.coreutils
+      pkgs.dosfstools
+      pkgs.e2fsprogs
+      pkgs.glibc.bin
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.gptfdisk
+      pkgs.lvm2
+      pkgs.nixos-install-tools
+      pkgs.openssh
+      pkgs.parted
+      pkgs.sops
+      pkgs.util-linux
+    ];
+    text = builtins.readFile ./install-nixos.sh;
+  };
 in
 {
   imports = [
@@ -40,7 +61,9 @@ in
 
   environment = {
     systemPackages = [
+      installNixos
       installServerless
+      pkgs.git
       pkgs.networkmanager
     ];
     etc."nyx-config".source = inputs.self.outPath;

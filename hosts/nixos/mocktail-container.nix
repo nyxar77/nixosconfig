@@ -279,6 +279,7 @@ in
             --filesystem=xdg-run/discord-ipc-0 \
             --env=MANGOHUD=1 \
             --env=MANGOHUD_CONFIG="read_cfg,output_folder=/home/${user}/.var/app/${app}/data,log_duration=30,autostart_log=0,toggle_logging=Shift_L+F2" \
+            --env=SDL_AUDIO_DEVICE_SAMPLE_FRAMES=200 \
             ${app}
         '';
         serviceConfig = {

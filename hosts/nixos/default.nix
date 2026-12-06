@@ -6,6 +6,7 @@
 }:
 {
   imports = [
+    ./disko.nix
     ./users.nix
     ./hardware-configuration.nix
     ./memory.nix

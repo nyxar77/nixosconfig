@@ -131,6 +131,7 @@
               name = hostNames.workstation;
               inherit pkgs;
               extraModules = [
+                inputs.disko.nixosModules.disko
                 /*
                   inputs.chaotic.nixosModules.nyx-cache
                   inputs.chaotic.nixosModules.nyx-overlay

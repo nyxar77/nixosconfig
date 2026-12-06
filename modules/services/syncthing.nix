@@ -19,6 +19,8 @@ lib.mkIf config.nyx.services.syncthing.enable {
         dataDir = userDir;
         configDir = "${userDir}/.config/syncthing";
         openDefaultPorts = true;
+        cert = config.sops.secrets.syncthing-cert.path;
+        key = config.sops.secrets.syncthing-key.path;
         guiPasswordFile = config.sops.secrets.syncthing-gui-password.path;
 
         settings = {

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-printf 'Building the serverless installer ISO.\n'
+printf 'Building the NyxOS installer ISO (install-nixos + install-serverless).\n'
 
 nix build \
   "path:$repo#nixosConfigurations.installer.config.system.build.isoImage" \
